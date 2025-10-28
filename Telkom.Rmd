@@ -1,0 +1,789 @@
+---
+title: "Telkom"
+author: ""
+date: "2025-10-09"
+output: html_document
+---
+```{r}
+setwd("~/Downloads/Documents/Semester 5/Statistika Terapan/Telkom")
+
+data = read.csv("Telkom.csv")
+head(data)
+```
+
+```{r}
+names(data) # kolom apa saja
+
+# cek semua data n tabel
+# lapply(data, unique)
+# dim(data)
+```
+
+```{r}
+library(dplyr)
+# ubah all col chr jadi factor
+data <- data %>%
+  mutate_if(is.character, as.factor)
+
+# buat col ini tetap num
+data$tenure <- as.numeric(data$tenure)
+data$MonthlyCharges <- as.numeric(data$MonthlyCharges)
+data$TotalCharges <- as.numeric(data$TotalCharges)
+
+# colSums(is.na(data)) # cek missing value = hasilnya data bersih, tdk ada yang null
+```
+
+```{r}
+summary(data)
+```
+
+# 1. Statistik Deskriptif yang Berkaitan dengan Churn
+Pada bagian ini dilakukan analisa awal untuk melihat pola umum yang berkaitan dengan Churn (pelanggan masih menggunakan layanan / sudah berhenti) 
+
+### 1a. Sebaran Pelanggan (Churn) 
+```{r}
+library(ggplot2)
+ggplot(data, aes(x = Churn, fill = Churn)) +
+  geom_bar() +
+  geom_text(stat = "count", aes(label = ..count..), vjust = -0.5) +
+  labs(title = "Distribusi Pelanggan Lanjut vs Berhenti Berlanganan",
+       x = "Status Churn", y = "Jumlah Pelanggan") +
+  theme_minimal()
+
+churn_count <- data %>%
+  group_by(Churn) %>%
+  summarise(count = n())
+```
+
+```{r}
+churn_prop = as.data.frame(table(data$Churn))
+colnames(churn_prop) = c("Churn", "Count")
+
+churn_prop$Percent = round((churn_prop$Count / sum(churn_prop$Count)) * 100, 2)
+
+ggplot(churn_prop, aes(x = "", y = Count, fill = Churn)) +
+  geom_col() +
+  coord_polar(theta = "y") +
+  geom_text(aes(label = paste0(Percent, "%")), 
+            position = position_stack(vjust = 0.5),
+            color = "white",
+            size = 5) +
+  labs(title = "Proporsi Pelanggan Churn vs tdk Churn",
+       x = NULL, y = NULL) +
+  theme_void()
+```
+
+Dari grafik kelihatan bahwa jmlh pelanggan yang masih berlangganan (no churn) lebih bnyk dripd pelanggan berhenti berlangganan (churn). Sekitar `r sum(data$Churn == "No")` adlah pelanggan setia, sedangkan `r sum(data$Churn == "Yes")` pelanggan berhenti menggunakan layanan. 
+
+
+Jk dihitung secara persentaseny, jmlh pelanggan churn mencapai `r round(mean(data$Churn == "Yes") * 100, 2)`% dari total keseluruhan pelanggan.Jadi  tingkat kehilangan pelanggan masih tergolong cukup tinggi, sehingga perlu dilakukan uji coba, faktor apa saja yang menyebabkan pelanggan berhenti berlangganan.
+
+### 1b. Distribusi Lama Pelanggan Berlangganan (Tenure)
+```{r}
+barplot(table(data$tenure),
+        main = "Distribusi Lama Berlangganan (Tenure)",
+        xlab = "Tenure (bulan)",
+        ylab = "Jumlah Pelanggan",
+        col = c("pink"))
+
+Tenure_Freq = table(data$tenure)
+Tenure_FRel = Tenure_Freq / sum(Tenure_Freq)
+Tenure_FRel
+
+```
+
+```{r}
+boxplot(tenure ~ Churn, data = data,
+        main = "Perbandingan Tenure Berdasarkan Status Churn",
+        xlab = "Churn", ylab = "Tenure (bulan)",
+        col = c("lightblue", "salmon"))
+
+summary(data$tenure)
+```
+
+Jmlh pelanggan paling bnyk berada pada bulan pertama berlangganan, kemudian turun lumayan bnyk pada bln selanjutnya. Banyak pelanggan yang hanya mencoba layanan Telkom dalam waktu singkat. Banyak juga pelanggan yang bertahan cenderung stabil namun tdk terlalu tinggi. Namun, ada juga kelompok pelanggan lama yang sudah berlangganan lama dan tetap setia menggunakan layanan Telkom.
+
+Berdasarkan hasil summary, nilai rata-rata lama berlangganan (mean) adalah sekitar 32,42 bulan, median di 29 bulan. Sebagian besar pelanggan bertahan selama kurang dari 3 tahun. Nilai maksimum sebesar 72 bulan (6 tahun) artinya pelanggan yang sangat loyal dan telah berlangganan dalam jangka panjang, sementara minimum hanya 1 bulan menandakan ada pelanggan yang langsung berhenti setelah mencoba layanan.
+
+Terlihat 2 kelompok pelanggan yang berbeda, pelanggan baru yang cepat berhenti berlangganan & pelanggan lama yang setia dalam jangka panjang.
+
+### 1c. Distribusi Tenure Berdasarkan Status Churn
+```{r}
+# cari di ggl plot yang sesuai karena di matkul PVD sudah diajarkan plot ini
+ggplot(data, aes(x = tenure, fill = Churn)) +
+  geom_histogram(bins = 30, position = "identity", alpha = 0.6) +
+  labs(title = "Distribusi Lama Berlangganan (Tenure) Berdasarkan Churn",
+       x = "Tenure (bulan)", y = "Jumlah Pelanggan") +
+  theme_minimal()
+
+```
+
+```{r}
+boxplot(tenure ~ Churn, data = data,
+        main = "Perbandingan Tenure Berdasarkan Status Churn",
+        xlab = "Churn",
+        ylab = "Tenure (bulan)",
+        col = c("skyblue", "pink"))
+
+tapply(data$tenure, data$Churn, summary)
+
+aggregate(tenure ~ Churn, data = data, 
+          FUN = function(x) c(mean = mean(x), median = median(x)))
+```
+
+Pelanggan yang churn no (tdk berhenti berlangganan) punya median tenure (lama berlangganan) sekitar 40 bulan, memiliki variasi lama berlangganan yang lebih besar (ada yang baru dan ada yang sudah berlangganan lama). Sedangkan untuk pelanggan yang churn yes (berhenti berlangganan) punya median tenure hanya 10 bulan, memiliki sebaran data yang lebih sempit, di bagian bawah.
+
+Jdi kesimpulan nya, banyak pelanggan hanya berlangganan di masa awal", setelah itu tdk lanjut. Tapi juga adanya outlier di group churn yes, artinya ada sedikit pelanggan yg mskipun sudah berlangganan lama sekitar 70 bulan tetap berhenti berlangganan
+
+### 1d. Distribusi Gender Berdasarkan Status Churn
+```{r}
+Gender_Churn = table(data$Gender,data$Churn)
+Gender_Churn
+
+if(!require(pivottabler)) install.packages("pivottabler")
+library(pivottabler)
+qhpvt(data, "Gender", "Churn", "n()")
+
+tab_Gender_Churn = prop.table(Gender_Churn,1) *100
+round(tab_Gender_Churn,2)
+
+barplot(Gender_Churn, beside = TRUE, col = c("skyblue", "pink"),
+        main = "Distribusi Churn Berdasarkan Gender",
+        xlab = "Status Churn", ylab = "Jumlah Pelanggan")
+legend("topright", legend = rownames(Gender_Churn),
+       fill = c("skyblue", "pink"))
+
+uji_chisq = chisq.test(Gender_Churn)
+uji_chisq
+```
+Terlihat tdk ada pengaruh gender untuk status Churn. Perbedaan di pengaruh pengguna Gender dengan status Churn, hanya berbeda `r round(tab_Gender_Churn["Female", "Yes"] - tab_Gender_Churn["Male", "Yes"], 2)`%, lalu untuk memastikan tdk berpengaruh terhadap Chrun dilakukan chisq.test yang hasil p value nya = `r round(uji_chisq$p.value, 2)`. Karena p-value > 0.05, artinya tdk terdapat hubungan yang signifikan antara Gender dengan Churn. 
+
+Dilihat dari barplot, juga terlihat hal yang sama, Gender tdk berpengaruh terhadap keputusan pelanggan Churn/ tdk nya
+
+### 1e. Distribusi SeniorCitizen Berdasarkan Status Churn 
+```{r}
+Senior_Churn = table(data$SeniorCitizen, data$Churn)
+Tab_Senior_Churn = Senior_Churn
+
+Tot_Senior = apply(Tab_Senior_Churn, 1, sum)
+Tab_Senior_Churn = cbind(Tab_Senior_Churn, Total = Tot_Senior)
+
+Tot_Churn = apply(Tab_Senior_Churn, 2, sum)
+Tab_Senior_Churn = rbind(Tab_Senior_Churn, Total = Tot_Churn)
+
+Tab_Senior_Churn
+
+tab_Senior_Churn = prop.table(Senior_Churn, 1) * 100
+round(tab_Senior_Churn, 2)
+```
+
+```{r}
+barplot(Senior_Churn, beside = TRUE, col = c("lightblue", "salmon"),
+        main = "Distribusi Churn Berdasarkan Status Senior Citizen",
+        xlab = "Status Churn", ylab = "Jumlah Pelanggan")
+legend("topright", legend = rownames(Senior_Churn),
+       fill = c("lightblue", "salmon"))
+
+```
+
+Dari grafik di atas, terlihat kebanyakan pelanggan Telkom dari kalangan yang bukan Senior. Tapi kalangan Senior memberikan dampak sebaliknya, tingkat churn pada pelanggan senior citizen mencapai `r round(tab_Senior_Churn["Yes", "Yes"], 2)`%, sedangkan pada pelanggan non-senior hanya `r round(tab_Senior_Churn["No", "Yes"], 2)`%. Hal ini menunjukkan bahwa pelanggan yang lebih tua (senior citizen) lebih rentan untuk berhenti berlangganan dibandingkan pelanggan muda.
+
+Hal ini menunjukkan bahwa pelanggan yang lebih tua cenderung lebih rentan untuk berhenti berlangganan dibandingkan pelanggan yang lebih muda. Kemungkinan besar, pelanggan senior citizen lebih sensitif terhadap harga atau kurang nyaman dengan layanan digital yang ditawarkan.
+
+### 1f. Distribusi Partner Berdasarkan Status Churn 
+```{r}
+Partner_Churn = table(data$Partner, data$Churn)
+Partner_Churn
+tab_Partner_Churn = prop.table(Partner_Churn, 1) * 100
+round(tab_Partner_Churn, 2)
+
+barplot(Partner_Churn, beside = TRUE, col = c("lightblue", "salmon"),
+        main = "Distribusi Churn Berdasarkan Status Partner",
+        xlab = "Status Churn", ylab = "Jumlah Pelanggan")
+legend("topright", legend = rownames(Senior_Churn),
+       fill = c("lightblue", "salmon"))
+```
+
+Pelanggan yg berpasangan cenderung lebih setia berlangganan (`r round(tab_Partner_Churn["Yes", "Yes"], 2)`%), kemungkinan karena mereka berbagi layanan atau menganggap layanan penting. Sebaliknya, pelanggan yang tdk memiliki pasangan lebih banyak yang berhenti berlangganan (`r round(tab_Partner_Churn["No", "Yes"], 2)`%)
+
+### 1g. Distribusi Dependents Berdasarkan Status Churn 
+```{r}
+Dependents_Churn = table(data$Dependents, data$Churn)
+Dependents_Churn
+tab_Dependents_Churn = prop.table(Dependents_Churn, 1) * 100
+round(tab_Dependents_Churn, 2)
+
+barplot(Dependents_Churn, beside = TRUE, col = c("lightblue", "salmon"),
+        main = "Distribusi Churn Berdasarkan Dependents",
+        xlab = "Status Churn", ylab = "Jumlah Pelanggan")
+legend("topright", legend = rownames(Senior_Churn),
+       fill = c("lightblue", "salmon"))
+```
+
+Mirip seperti Partner, pelanggan yang tdk punya tanggungan anak/keluarga, juga lebih banyak yang berhenti berlangganan sebesar `r round(tab_Dependents_Churn["No","Yes"],2)`%. Nanti akan diuji lebih lanjut, untuk mengetahui apakah berhubungan dengan penyebab berhenti berlangganan.
+
+### 1h. Distribusi PhoneService Berdasarkan Status Churn 
+```{r}
+PhoneService_Churn = table(data$PhoneService, data$Churn)
+PhoneService_Churn
+tab_PhoneService_Churn = prop.table(PhoneService_Churn, 1) * 100
+round(tab_PhoneService_Churn, 2)
+
+barplot(PhoneService_Churn, beside = TRUE, col = c("lightblue", "salmon"),
+        main = "Distribusi Churn Berdasarkan PhoneService",
+        xlab = "Status Churn", ylab = "Jumlah Pelanggan")
+legend("topright", legend = rownames(Senior_Churn),
+       fill = c("lightblue", "salmon"))
+
+uji_chisq = chisq.test(PhoneService_Churn)
+uji_chisq
+```
+
+Terlihat perbedaan di pengaruh pengguna PhoneService dengan status Churn, hanya berbeda (`r round(tab_PhoneService_Churn["Yes", "Yes"] - tab_PhoneService_Churn["No", "Yes"], 2)`%), lalu untuk memastikan tdk berpengaruh terhadap Chrun, dilakukan chisq.test dengan p value = `r round(uji_chisq$p.value, 2)`. Artinya, tdk terdapat hubungan yang signifikan antara PhoneService dengan Churn. Hal ini menunjukkan bahwa keberadaan layanan telepon tdk menjadi faktor utama yang memengaruhi keputusan pelanggan untuk berhenti berlangganan.
+
+### 1i. Distribusi MultipleLines Berdasarkan Status Churn 
+```{r}
+MultipleLines_Churn = table(data$MultipleLines, data$Churn)
+MultipleLines_Churn
+tab_MultipleLines_Churn = prop.table(MultipleLines_Churn, 1) * 100
+round(tab_MultipleLines_Churn, 2)
+```
+
+
+```{r}
+MultipleLines_Freq = table(data$MultipleLines)
+
+N = nrow(data)
+MultipleLines_FRel = MultipleLines_Freq / N
+MultipleLines_FRel
+
+barplot(MultipleLines_FRel,
+        main = "Distribusi Jenis Layanan Telepon (Multiple Lines)",
+        xlab = "Kategori Multiple Lines",
+        ylab = "Proporsi Pelanggan",
+        col = rainbow(3))
+
+barplot(t(tab_MultipleLines_Churn),
+        beside = TRUE,
+        col = c("skyblue", "salmon"),
+        main = "Perbandingan Status Churn Berdasarkan Multiple Lines",
+        xlab = "Multiple Lines",
+        ylab = "Persentase (%)",
+        legend = TRUE)
+
+round(tab_MultipleLines_Churn, 2)
+```
+
+Terlihat perbedaan, di pelanggan pengguna MultipleLines, memiliki tingkat Churn yang lebih tinggi sebanyak `r round(tab_MultipleLines_Churn["Yes", "Yes"],2)`%, dibandingkan pelanggan yang tdk memiliki multiple lines sebanyak `r round(tab_MultipleLines_Churn["No", "Yes"],2)`%
+
+### 1j. Distribusi InternetService Berdasarkan Status Churn 
+```{r}
+InternetService_Churn = table(data$InternetService, data$Churn)
+InternetService_Churn
+tab_InternetService_Churn = prop.table(InternetService_Churn, 1) * 100
+round(tab_InternetService_Churn, 2)
+
+InternetService_Freq = table(data$InternetService)
+
+InternetService_FRel = InternetService_Freq / N
+InternetService_FRel
+
+barplot(MultipleLines_FRel,
+        main = "Distribusi Jenis InternetService",
+        xlab = "KategoriInternetServices",
+        ylab = "Proporsi Pelanggan",
+        col = rainbow(3))
+
+barplot(t(tab_InternetService_Churn),
+        beside = TRUE,
+        col = c("skyblue", "salmon"),
+        main = "Perbandingan Status Churn Berdasarkan InternetService",
+        xlab = "InternetService",
+        ylab = "Persentase (%)",
+        legend = TRUE)
+
+round(tab_InternetService_Churn, 2)
+```
+
+Pelanggan pengguna Fiber Optic memiliki tingkat Churn tertinggi sebesar `r round(tab_InternetService_Churn["Fiber optic", "Yes"],2)`%  dibanding DSL `r round(tab_InternetService_Churn["DSL", "Yes"],2)`% dan pelanggan tnp layanan internet `r round(tab_InternetService_Churn["No", "Yes"],2)`%. Internet Service ini memiliki hubungan yang cukup kuat dengan Churn, kemungkinan besar karena biaya FIber Optic paling mahal, dan kalau tdk sesuai ekspektasi pelanggan akan kecewa dan memutuskan tdk lanjut berlangganan lagi.
+
+### 1k. Persentase Contract Berdasarkan Status Churn
+```{r}
+
+Contract_Churn = table(data$Contract, data$Churn)
+Contract_Churn
+
+tab_Contract_Churn = prop.table(Contract_Churn, 1) * 100
+
+Contract_Freq = table(data$Contract)
+
+Contract_FRel = Contract_Freq / N
+Contract_FRel
+
+barplot(Contract_FRel,
+        main = "Distribusi Jenis Kontrak Pelanggan (Contract)",
+        xlab = "Jenis Contract",
+        ylab = "Proporsi Pelanggan",
+        col = rainbow(3))
+
+barplot(t(tab_Contract_Churn),
+        beside = TRUE,
+        col = c("skyblue", "salmon"),
+        main = "Perbandingan Status Churn Berdasarkan Jenis Kontrak",
+        xlab = "Jenis Contract",
+        ylab = "Persentase (%)",
+        legend = TRUE)
+
+round(tab_Contract_Churn, 2)
+
+```
+
+Dari grafik ini, terlihat bahwa pelanggan berhenti berlangganan (churn) paling banyak di jenis kontrak month to month. Ini juga berkaitan di grafik dimana, jumlah pelanggan paling banyak berlangganan hanya sebulan. 
+
+### 1l. Persentase PaperlessBilling Berdasarkan Status Churn
+```{r}
+PaperlessBilling_Churn = table(data$PaperlessBilling, data$Churn)
+tab_PaperlessBilling_Churn = prop.table(PaperlessBilling_Churn, 1) * 100
+round(tab_PaperlessBilling_Churn, 2)
+```
+
+Terlihat bahwa pelanggan yang Paperless Billing lebih tinggi berhenti berlangganan, terlihat Churn nya sebesar `r round(tab_PaperlessBilling_Churn["Yes", "Yes"],2)`%
+
+### 1m. Persentase PaymentMethod Berdasarkan Status Churn
+```{r}
+PaymentMethod_Churn = table(data$PaymentMethod, data$Churn)
+tab_PaymentMethod_Churn = prop.table(PaymentMethod_Churn, 1) * 100
+round(tab_PaymentMethod_Churn, 2)
+```
+
+Jika dilihat dari metode pembayaran, pelanggan yang menggunakan Electronic Check memiliki tingkat churn tertinggi, yaitu `r round(tab_PaymentMethod_Churn["Electronic check", "Yes"],2)`% jauh lebih tinggi dibandingkan metode lainnya seperti Bank Transfer `r round(tab_PaymentMethod_Churn["Bank transfer (automatic)", "Yes"],2)`%, Credit Card `r round(tab_PaymentMethod_Churn["Credit card (automatic)", "Yes"],2)`%, dan Mailed Check `r round(tab_PaymentMethod_Churn["Mailed check", "Yes"],2)`%.
+Terlihat bahwa pembayaran manual seperti electronic check dan mailed check lebih berpengaruh ke Churn
+
+### 1n. Rata rata Monthly Charges Berdasarkan Status Churn
+```{r}
+boxplot(MonthlyCharges ~ Churn, data = data,
+        main = "Perbandingan MonthlyCharges Berdasarkan Status Churn",
+        xlab = "Churn",
+        ylab = "MonthlyCharges",
+        col = c("skyblue", "pink"))
+
+tapply(data$MonthlyCharges, data$Churn, summary)
+
+```
+
+Pelanggan yang berhenti berlangganan (churn) terlihat disini membayar biaya bulanan nya memiliki penyebaran data yang lebih tinggi, sedangkan untuk pelanggan yang masih berlangganan lebih beragam penyebaran data nya.  Mungkin ini penyebab, mereka akhirnya memutuskan untuk berhenti churn. Setelah ini, akan dianalisa apa saja penyebab Monthly Charges tinggi
+
+# 2. Distribusi Hubungan Variabel Lain
+
+### 2a. Korelasi SeniorCitizen Berdasarkan MonthlyCharges
+
+```{r}
+SeniorCitizen = data$SeniorCitizen
+
+boxplot(MonthlyCharges ~ SeniorCitizen, data = data,
+main = "Boxplot SeniorCitizen berdasarkan MonthlyCharges",
+col = c("skyblue", "pink"))
+
+tapply(data$MonthlyCharges, data$SeniorCitizen, summary)
+```
+
+Dilihat dari Boxplot, Median Monthly charges Senior Citizen lebih tinggi dibanding dengan Bukan Senior Citizen, dan juga terdapat outlier di bawah di Senior Citizen. Kemungkinan besar, pelanggan Senior lebih banyak menggunakan layanan / Internet Service yang mahal dan kebanyakan dari mereka akhirnya memutuskan untuk tdk lanjut berlangganan, karena kurang puas
+
+### 2b. Korelasi Partner Berdasarkan MonthlyCharges
+```{r}
+Partner  = data$Partner 
+
+boxplot(MonthlyCharges ~ Partner , data = data,
+main = "Boxplot Partner  berdasarkan MonthlyCharges",
+col = c("skyblue", "pink"))
+
+tapply(data$MonthlyCharges, data$Partner , summary)
+
+```
+
+Dari visual yang ada, memiliki partner dan tdk memiliki tdk terlalu berbeda jauh hasilnya.
+
+### 2c. Korelasi Dependents Berdasarkan MonthlyCharges
+```{r}
+Dependents  = data$Dependents 
+
+boxplot(MonthlyCharges ~ Dependents , data = data,
+main = "Boxplot Dependents  berdasarkan MonthlyCharges",
+col = c("skyblue", "pink"))
+
+tapply(data$MonthlyCharges, data$Dependents , summary)
+
+```
+
+Pelanggan dengan tanggungan memiliki range biaya bulanan yang lebih jauh daripada pelanggan tnp dependents, hal ini bisa dikarenakan, Dependens masih mempertimbangkan pengeluaran keluarga, jadi ada beberapa dari mereka yang mau berhemat
+
+### 2d. Korelasi antara PhoneService & MultipleLines dengan MonthlyCharges
+```{r}
+PhoneService = data$PhoneService
+MultipleLines = data$MultipleLines
+
+Tab_PhoneService_Mul = table(PhoneService, MultipleLines)
+
+Tot_PhoneService = apply(Tab_PhoneService_Mul, 1, sum)
+Tab_PhoneService_Mul = cbind(Tab_PhoneService_Mul, Total=Tot_PhoneService)
+
+Tot_MultipleLines = apply(Tab_PhoneService_Mul, 2, sum)
+Tab_PhoneService_Mul = rbind(Tab_PhoneService_Mul, Total=Tot_MultipleLines)
+
+Tab_PhoneService_Mul
+```
+
+Sebanyak `r sum(data$PhoneService == "Yes" & data$MultipleLines == "No")` pelanggan (`r round(sum(data$PhoneService == "Yes" & data$MultipleLines == "No") / sum(data$PhoneService == "Yes") * 100, 2)`%) hanya memiliki satu line telepon (MultipleLines = No)
+
+Sedangkan `r sum(data$PhoneService == "Yes" & data$MultipleLines == "Yes")` pelanggan (`r round(sum(data$PhoneService == "Yes" & data$MultipleLines == "Yes") / sum(data$PhoneService == "Yes") * 100, 2)`%) memiliki multiple lines (MultipleLines = Yes)
+
+Sisanya, Pelanggan tnp layanan telepon (PhoneService = No) berjumlah `r sum(data$PhoneService == "No")` pelanggan
+
+Jadi, meskipun lumayan banyak pelanggan yang memiliki layanan telepon, sebagian besar mereka lebih memilih menggunakan satu line saja dibandingkan multiple lines.
+
+```{r}
+PhoneService = data$PhoneService
+
+boxplot(MonthlyCharges ~ PhoneService, data = data,
+main = "Boxplot PhoneService berdasarkan MonthlyCharges",
+col = c("skyblue", "pink"))
+
+tapply(data$MonthlyCharges, data$PhoneService, summary)
+```
+
+Median Monthly charges PhoneService jauh lebih tinggi yang memakai daripada yang tdk pakai PhoneService. Yang memiliki PhoneService memiliki sebaran data yang sangat luas, bisa mancapai MonthlyCharges $`r round(max(data$MonthlyCharges[data$PhoneService == "Yes"]), 2)`, sedangkan yang tdk pakai PhoneService hanya bisa mencapai MonthlyCharges sebesar $`r round(max(data$MonthlyCharges[data$PhoneService == "No"]), 2)`
+
+```{r}
+aggregate(MonthlyCharges ~ MultipleLines, data = data, 
+          FUN = function(x) round(mean(x), 2))
+```
+
+Terlihat layanan Multiple lines, salah satu penyebab rata" Monthly Charges yang paling tinggi sebesar $`r round(mean(data$MonthlyCharges[data$MultipleLines == "Yes"]), 2)`
+
+### 2e. Korelasi antara Internet Service & Layanan lain nya
+
+```{r}
+InternetService = data$InternetService
+boxplot(MonthlyCharges ~ InternetService, data = data)
+```
+
+Pengguna Internet Service menggunakan  Fiber Optic, memiliki Monthly Charges yang sangat tinggi sekitar $`r round(median(data$MonthlyCharges[data$InternetService == "Fiber optic"]), 2)` , sedangkan DSL hanya sekitar $`r round(median(data$MonthlyCharges[data$InternetService == "DSL"]), 2)` 
+
+```{r}
+op = par(mfrow = c(2,3))
+
+OnlineSecurity = data$OnlineSecurity
+OnlineBackup = data$OnlineBackup
+DeviceProtection = data$DeviceProtection
+TechSupport = data$TechSupport
+StreamingTV = data$StreamingTV
+StreamingMovies = data$StreamingMovies
+
+
+boxplot(MonthlyCharges ~ OnlineSecurity, data = data)
+boxplot(MonthlyCharges ~ OnlineBackup, data = data)
+boxplot(MonthlyCharges ~ DeviceProtection, data = data)
+boxplot(MonthlyCharges ~ TechSupport, data = data)
+boxplot(MonthlyCharges ~ StreamingTV, data = data)
+boxplot(MonthlyCharges ~ StreamingMovies, data = data)
+
+tapply(data$MonthlyCharges, data$OnlineSecurity, summary)
+tapply(data$MonthlyCharges, data$OnlineBackup, summary)
+tapply(data$MonthlyCharges, data$DeviceProtection, summary)
+tapply(data$MonthlyCharges, data$TechSupport, summary)
+tapply(data$MonthlyCharges, data$StreamingTV, summary)
+tapply(data$MonthlyCharges, data$StreamingMovies, summary)
+
+```
+
+Perbedaan paling mencolok terlihat pada StreamingTV ($`r round(median(data$MonthlyCharges[data$StreamingTV == "Yes"]), 2)`) dan StreamingMovies ($`r round(median(data$MonthlyCharges[data$StreamingMovies == "Yes"]), 2)`), median dan keseluruhan sebaran Monthly Charges yang berlangganan dua layanan ini tampak jauh lebih tinggi dibandingkan yang tdk berlangganan
+
+# 3. Uji Data Numerik
+- Uji Numerik (Numerik vs Churn): tenure, MonthlyCharges, TotalCharges
+
+#### Shapiro Test
+untuk menentukan berdistribusi normal / tdk, yang hasilnya akan berpengaruh ke:
+
+- Uji parametrik (t-test) → kalau data normal
+
+- Uji nonparametrik (Wilcoxon) → kalau data tdk normal
+
+```{r}
+set.seed(123)
+library(ggplot2)
+shapiro.test(sample(data$tenure, 5000))
+ggplot(data, aes(sample = tenure)) + stat_qq() + stat_qq_line()
+
+shapiro.test(sample(data$MonthlyCharges, 5000))
+ggplot(data, aes(sample = MonthlyCharges)) + stat_qq() + stat_qq_line()
+
+shapiro.test(sample(data$TotalCharges, 5000))
+ggplot(data, aes(sample = TotalCharges)) + stat_qq() + stat_qq_line()
+
+```
+
+### 3.a Uji Parametrik: Two-sample t-test & Nonparamterik: Wilcoxon sum-rank test
+Dari shapiro test (tenure, MonthlyCharges, TotalCharges), ketiga nya memiliki p-value < 0.05, yang berarti data *tdk berdistribusi normal*.Hal ini juga didukung dari hasil QQ Plot yang menunjukkan penyimpangan cukup besar dari garis diagonal. Maka dari itu *Uji Nonparamterik: Wilcoxon sum-rank test* lebih cocok daripada Uji Parametrik: Two-sample t-test & Nonparamterik. Tapi tetap akan dilakukan kedua nya untuk perbandingan saja/
+
+#### tenure~Churn
+```{r}
+UjiP1 = t.test(tenure~Churn, data = data)
+UjiP1
+
+UjiNP1 = wilcox.test(tenure~Churn, data = data)
+UjiNP1
+
+```
+
+Pada uji parametrik diperoleh p-value = `r format(UjiP1$p.value, scientific = TRUE)` (< α = 0.05).  Hal ini menandakan bahwa kita **menolak H₀**, artinya terdapat perbedaan signifikan antara rata-rata tenure pelanggan yang churn dan tdk churn.
+
+Rata-rata lama berlangganan pelanggan yang **tdk churn** (`r round(UjiP1$estimate[1],2)`) jauh lebih tinggi dibandingkan pelanggan yang **churn** (`r round(UjiP1$estimate[2],2)`).  
+
+Hasil uji ini sejalan dengan uji nonparametrik Wilcoxon, dengan p-value = `r format(UjiNP1$p.value, scientific = TRUE)`, yang juga menolak H₀.  
+
+**Kesimpulan:** Pelanggan yang churn memiliki masa berlangganan lebih pendek. Pelanggan baru lebih rentan untuk berhenti berlangganan.
+
+#### MonthlyCharges~Churn
+```{r}
+UjiP2 = t.test(MonthlyCharges~Churn, data = data)
+UjiP2
+
+UjiNP2 = wilcox.test(MonthlyCharges~Churn, data = data)
+UjiNP2
+```
+
+Pada uji t-test diperoleh p-value = `r format(UjiP2$p.value, scientific = TRUE)` (< α = 0.05), sehingga H₀ ditolak.  Artinya terdapat perbedaan signifikan pada rata-rata *Monthly Charges* antara pelanggan churn dan tdk churn.
+
+Rata-rata biaya bulanan pelanggan **churn** (`r round(UjiP2$estimate[2],2)`) lebih tinggi dibandingkan pelanggan **tdk churn** (`r round(UjiP2$estimate[1],2)`),  
+dengan selisih `r round(UjiP2$estimate[2]-UjiP2$estimate[1],2)` dan 95% Confidence Interval [`r round(UjiP2$conf.int[1],2)`, `r round(UjiP2$conf.int[2],2)`].
+
+Uji nonparametrik Wilcoxon juga memberikan hasil serupa (p-value = `r format(UjiNP2$p.value, scientific = TRUE)`), sehingga H₀ tetap ditolak.
+
+**Kesimpulan:** Pelanggan dengan biaya bulanan tinggi cenderung lebih berisiko churn. Faktor harga berpengaruh terhadap keputusan pelanggan untuk berhenti.
+
+#### TotalCharges~Churn
+```{r}
+UjiP3 = t.test(TotalCharges~Churn, data = data)
+UjiP3
+
+UjiNP3 = wilcox.test(TotalCharges~Churn, data = data)
+UjiNP3
+```
+
+Dari uji parametrik diperoleh p-value = `r format(UjiP3$p.value, scientific = TRUE)` (< α = 0.05), sehingga H₀ ditolak.  
+Terdapat perbedaan signifikan pada rata-rata *Total Charges* antara pelanggan churn dan tdk churn.
+
+Rata-rata total pembayaran pelanggan **tdk churn** (`r round(UjiP3$estimate[1],2)`) jauh lebih tinggi dibandingkan pelanggan **churn** (`r round(UjiP3$estimate[2],2)`),  
+dengan perbedaan `r round(UjiP3$estimate[1]-UjiP3$estimate[2],2)` dan 95% Confidence Interval [`r round(UjiP3$conf.int[1],2)`, `r round(UjiP3$conf.int[2],2)`].
+
+Hasil uji Wilcoxon (p-value = `r format(UjiNP3$p.value, scientific = TRUE)`) juga mendukung kesimpulan yang sama.
+
+**Kesimpulan:** Pelanggan yang tdk churn memiliki total pembayaran yang jauh lebih tinggi karena masa berlangganannya lebih lama.
+
+```{r}
+par(mfrow=c(1,3))
+boxplot(tenure ~ Churn, data=data, col=c("skyblue","salmon"), main="Tenure vs Churn")
+boxplot(MonthlyCharges ~ Churn, data=data, col=c("lightgreen","pink"), main="Monthly Charges vs Churn")
+boxplot(TotalCharges ~ Churn, data=data, col=c("lightblue","orange"), main="Total Charges vs Churn")
+
+tapply(data$MonthlyCharges, data$TechSupport, summary)
+
+```
+
+#### Kesimpulan Uji Data Numerik
+Berdasarkan uji Shapiro Test (parametrik t-test, nonparametrik wilcoxon) untuk Tenure, Monthly Charges, Total Charges vs Churn, diperoleh hasil bahwa ketiganya memiliki perbedaan yang signifikan (p-value < 0.05) antara pelanggan yang churn dan yang tdk churn. Tapi dari ketiganya, Tenure memiliki pengaruh yang paling kuat dalam keputusan pelanggan yang churn dan tdk churn. untuk Monthly Charges lebih sensitif berpotensi berhenti jika merasa harga tdk sebanding dengan manfaat / fasilitas yang didapatkan.
+
+
+
+# 4. Uji Data Kategori
+untuk Gender dan PhoneService sudah tdk diuji lagi, karena sudah terbukti independen terhadap Churn
+
+- Uji Chi-Square (Kategori vs Churn): SeniorCitizen, Partner, Dependents, MultipleLines, InternetService, OnlineSecurity, OnlineBackup, DeviceProtection, TechSupport, StreamingTV, StreamingMovies, Contract, PaperlessBilling, PaymentMethod
+
+### 4a. Uji Chisq 
+Uji ini bertujuan untuk mengetahui apakah variabel kategorik memiliki hubungan (dependen) terhadap *Churn*.
+
+**Hipotesis:**
+
+$H_0:$ Variabel independen terhadap Churn
+
+$H_1:$ Variabel dependen terhadap Churn
+
+```{r}
+var_kategori = c(
+  "SeniorCitizen", "Partner", "Dependents", "MultipleLines",
+  "InternetService", "OnlineSecurity", "OnlineBackup", "DeviceProtection",
+  "TechSupport", "StreamingTV", "StreamingMovies", "Contract",
+  "PaperlessBilling", "PaymentMethod"
+)
+
+hasil_chisq = data.frame(
+  Variabel = character(),
+  p.value = numeric(),
+  stringsAsFactors = FALSE
+)
+
+for (var in var_kategori) {
+  tabel = table(data[[var]], data$Churn)
+  uji = chisq.test(tabel)
+  hasil_chisq = rbind(hasil_chisq, data.frame(Variabel = var, p.value = uji$p.value))
+}
+
+hasil_chisq
+```
+Setelah di Uji Chi Square, dapat dilihat p value yang < 0.05 ada di semua variabel yang di uji, yang artinya semua nya dependent (tolak H0) dengan Churn. Akan diambil 5 tops variabel dependen terhadap Churn yaitu Contract, InternetService, OnlineSecurity, TechSupport, PaymentMethod, untuk diuji lebih lanjut.
+
+
+### 4b. Uji Lanjutan dari Top 5
+#### Uji Crosstab / Proporsi per Kategori
+```{r}
+tab_OnlineSecurity = prop.table(table(data$OnlineSecurity, data$Churn), 1) * 100
+round(tab_OnlineSecurity, 2)
+
+tab_TechSupport = prop.table(table(data$TechSupport, data$Churn), 1) * 100
+round(tab_TechSupport, 2)
+
+tab_Contract = prop.table(table(data$Contract, data$Churn), 1) * 100
+round(tab_Contract, 2)
+
+tab_InternetService = prop.table(table(data$InternetService, data$Churn), 1) * 100
+round(tab_InternetService, 2)
+
+tab_PaymentMethod = prop.table(table(data$PaymentMethod, data$Churn), 1) * 100
+round(tab_PaymentMethod, 2)
+
+par(mfrow = c(2, 3))
+barplot(
+  prop.table(table(data$OnlineSecurity, data$Churn), 1)[, "Yes"] * 100,
+  main = "OnlineSecurity vs Churn",
+  ylab = "% Churn",
+  col = c("skyblue", "salmon", "lightgray"),
+  ylim = c(0, 50),
+  names.arg = names(prop.table(table(data$OnlineSecurity, data$Churn), 1)[, "Yes"]),
+  las = 2
+)
+
+barplot(
+  prop.table(table(data$TechSupport, data$Churn), 1)[, "Yes"] * 100,
+  main = "TechSupport vs Churn",
+  ylab = "% Churn",
+  col = c("lightgreen", "pink", "lightgray"),
+  ylim = c(0, 50),
+  names.arg = names(prop.table(table(data$TechSupport, data$Churn), 1)[, "Yes"]),
+  las = 2
+)
+
+barplot(
+  prop.table(table(data$Contract, data$Churn), 1)[, "Yes"] * 100,
+  main = "Contract vs Churn",
+  ylab = "% Churn",
+  col = c("lightblue", "lightgreen", "orange"),
+  ylim = c(0, 50),
+  names.arg = names(prop.table(table(data$Contract, data$Churn), 1)[, "Yes"]),
+  las = 2
+)
+
+barplot(
+  prop.table(table(data$InternetService, data$Churn), 1)[, "Yes"] * 100,
+  main = "InternetService vs Churn",
+  ylab = "% Churn",
+  col = c("lightcyan", "plum", "khaki"),
+  ylim = c(0, 50),
+  names.arg = names(prop.table(table(data$InternetService, data$Churn), 1)[, "Yes"]),
+  las = 2
+)
+
+barplot(
+  prop.table(table(data$PaymentMethod, data$Churn), 1)[, "Yes"] * 100,
+  main = "PaymentMethod vs Churn",
+  ylab = "% Churn",
+  col = c("lightblue", "lightgreen", "orange", "pink"),
+  ylim = c(0, 50),
+  las = 2
+)
+```
+
+Pelanggan tnp Online Security memiliki tingkat churn sebesar 41.78%, sedangkan pelanggan yang memiliki Online Security hanya 14.64% yang churn.
+Sementara itu, pelanggan tnp layanan internet memiliki churn paling rendah (7.43%) karena memang tdk aktif menggunakan layanan utama.
+
+Pelanggan tnp Tech Support memiliki tingkat churn sebesar 41.65%, sedangkan pelanggan yang memiliki Tech Support hanya 15.20% yang churn.
+Sama seperti pola pada Online Security, pelanggan yang tdk mendapatkan dukungan teknis lebih rentan untuk berhenti berlangganan.
+
+Pelanggan dengan kontrak bulanan (month-to-month) memiliki tingkat churn paling tinggi. Sebaliknya, semakin panjang durasi kontrak, semakin rendah tingkat churn-nya.
+
+Pelanggan pengguna Fiber Optic memiliki tingkat churn paling tinggi dibandingkan pengguna DSL. Hal ini bisa jadi karena harga layanan Fiber Optic lebih tinggi atau ekspektasi kualitas layanan lebih besar.
+
+Metode pembayaran Electronic check menunjukkan tingkat churn tertinggi. Sebaliknya, pelanggan yang menggunakan metode otomatis seperti Credit card atau Bank transfer memiliki tingkat churn yang lebih rendah.
+
+Kesimpulan, kelima variabel kategorik di atas menunjukkan adanya hubungan yang kuat dengan Churn. Faktor kenyamanan, keamanan, dan komitmen jangka panjang menjadi kunci utama untuk menurunkan tingkat churn pelanggan.
+
+# Karakteristik variabel pengukur 
+
+### Uji Annova
+```{r}
+data$Contract = as.factor(data$Contract)
+
+aggregate(MonthlyCharges ~ Contract, data = data,
+          function(x) round(c(mean = mean(x), sd = sd(x)), 2))
+
+aov_res = aov(MonthlyCharges ~ Contract, data = data)
+summary(aov_res)
+
+```
+Karena p-value < 0.05, maka H0 ditolak.
+Artinya, rata-rata biaya bulanan (MonthlyCharges) tdk sama di antara ketiga jenis kontrak.
+Dengan kata lain, jenis kontrak berpengaruh signifikan terhadap besar kecilnya biaya bulanan pelanggan. 
+
+#### Independent Test (Durbin Watson Test)
+```{r}
+library(multcomp)
+residual = resid(aov_res)
+library(car)
+plot(residual, type = 'l')
+durbinWatsonTest(aov_res)
+```
+Berdasarkan hasil Durbin-Watson Test (DW = 1.97) mendekati 2 dan plot residual, dapat disimpulkan bahwa tdk terdapat autokorelasi yang berarti antar residual dari model ANOVA.
+
+Asumsi independensi residual terpenuhi, sehingga hasil uji ANOVA untuk hubungan antara
+Contract dan MonthlyCharges dapat dipercaya (valid).
+
+Dengan kata lain, variasi MonthlyCharges antar jenis kontrak bukan disebabkan oleh pola berulang,
+melainkan memang oleh perbedaan kategori kontrak itu sendiri.
+
+```{r}
+op = par(mfrow=c(1,2))
+hist(residual)
+qqPlot(residual)
+```
+
+### Homogenitas pada variance (residual, levene, kruskal)
+Pada uji ini diharapkan residual memiliki variance konstan (sama untuk setiap class)
+
+$H_0$ : variance konstan (homoscedastic)
+
+$H_1$: variance tdk konstan (heteroscedastic)
+untuk menguji variance konstan akan digunakan Levene Test
+```{r}
+residualPlot(aov_res)
+leveneTest(MonthlyCharges~Contract, data=data)
+```
+Dari hasil uji Levene diperoleh nilai F = 195.15 dengan p-value < 2.2e-16,
+yang berarti p-value < 0.05, sehingga H₀ ditolak.
+
+Varians Monthly Charges antar tipe kontrak tdk homogen,
+namun model ANOVA tetap valid secara praktis, dan hasil sebelumnya tetap menunjukkan bahwa jenis kontrak berpengaruh terhadap besar kecilnya biaya bulanan pelanggan.
+
+#### Dunnet
+```{r}
+post_test = glht(aov_res,linfct = mcp(Contract = "Dunnet"))
+summary(post_test)
+
+par(mar=c(3,8,3,3))
+plot(post_test)
+```
+Hasil ini memperkuat uji ANOVA bahwa jenis contract berpengaruh signifikan terhadap monthy charfgesnya.
+Pelanggan dengan kontrak jangka panjang (terutama dua tahun) cenderung membayar lebih murah dan lebih stabil, yang pada akhirnya dapat menurunkan risiko churn.
+
+
+# Kesimpulan
+Penyebab berhentinya berlangganan (Churn) karena banyak hal. Secara keseluruhan, hasil analisis menunjukkan bahwa faktor-faktor seperti lama berlangganan (tenure), biaya bulanan (MonthlyCharges), dan total biaya yang dibayarkan (TotalCharges) memiliki pengaruh signifikan terhadap tingkat churn pelanggan. Pelanggan yang baru bergabung, memiliki tagihan bulanan tinggi, dan total pembayaran rendah cenderung lebih banyak berhenti berlangganan. Sebaliknya, pelanggan dengan masa langganan lebih lama dan biaya bulanan lebih rendah cenderung tetap setia. Dari analisa ini ditunjukan bahwa strategi sebaiknya difokuskan pada pelanggan baru dengan biaya langganan tinggi melalui peningkatan nilai layanan dan program loyalitas agar tingkat churn dapat ditekan.
